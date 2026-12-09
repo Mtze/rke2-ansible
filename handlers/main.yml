@@ -20,13 +20,6 @@
   tags:
     - longhorn
 
-- name: Update GRUB
-  become: true
-  ansible.builtin.command: update-grub
-  changed_when: true
-  tags:
-    - longhorn
-
 - name: Restart multipathd
   become: true
   ansible.builtin.service:
