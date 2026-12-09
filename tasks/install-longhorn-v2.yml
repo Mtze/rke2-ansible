@@ -18,6 +18,23 @@
     - install
     - longhorn
 
+# uio_pci_generic is in linux-modules-extra, which linux-image-virtual leaves out.
+# linux-image-generic pulls the extra modules for the kernels that come later.
+- name: Install the extra kernel modules on Ubuntu
+  become: true
+  ansible.builtin.apt:
+    name:
+      - "linux-modules-extra-{{ ansible_kernel }}"
+      - linux-image-generic
+    state: present
+  when:
+    - ansible_distribution == "Ubuntu"
+    - ansible_kernel is search('-generic$')
+  tags:
+    - install
+    - longhorn
+    - needs_real_host
+
 - name: Load the kernel modules of the V2 Data Engine at boot
   become: true
   ansible.builtin.copy:
@@ -69,6 +86,19 @@
     - longhorn
     - needs_real_host
 
+# The drop-in alone does not say whether update-grub ran: a run that failed later lost the handler.
+- name: Check that GRUB reserves the huge pages
+  ansible.builtin.command: "grep -q 'hugepages={{ longhorn_v2_huge_pages }}' /boot/grub/grub.cfg"
+  register: rke2_grub_huge_pages
+  changed_when: rke2_grub_huge_pages.rc != 0
+  failed_when: false
+  check_mode: false
+  notify: Update GRUB
+  tags:
+    - install
+    - longhorn
+    - needs_real_host
+
 - name: Read the current huge page count
   ansible.builtin.command: sysctl -n vm.nr_hugepages
   register: rke2_huge_pages_before
@@ -77,6 +107,17 @@
   tags:
     - install
     - longhorn
+
+# On a node that has run for a while, free memory is too fragmented for 2 MiB pages.
+- name: Free and compact memory for the huge pages
+  become: true
+  ansible.builtin.shell: sync && echo 3 > /proc/sys/vm/drop_caches && echo 1 > /proc/sys/vm/compact_memory
+  changed_when: false
+  when: rke2_huge_pages_before.stdout | int < longhorn_v2_huge_pages | int
+  tags:
+    - install
+    - longhorn
+    - needs_real_host
 
 # Takes effect without a reboot, the kubelet only has to learn about the new capacity.
 - name: Reserve huge pages now

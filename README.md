@@ -475,10 +475,10 @@ The role then does this on each of those nodes:
 |---|---|
 | Kernel check | Stops below kernel 6.7. Debian 11 and 12 ship older kernels and need a newer one first. |
 | CPU check | Stops on x86 without SSE4.2. |
-| Kernel modules | Loads `vfio_pci`, `uio_pci_generic` and `nvme-tcp` now and at every boot. A missing module stops the run. |
-| Huge pages | Reserves `longhorn_v2_huge_pages` now through `sysctl` and at every boot through GRUB, then restarts RKE2 once so that the kubelet sees them. No reboot is needed. |
+| Kernel modules | Loads `vfio_pci`, `uio_pci_generic` and `nvme-tcp` now and at every boot. A missing module stops the run. On Ubuntu with a `-generic` kernel it first installs `linux-modules-extra` for the running kernel and `linux-image-generic` for later kernels, because `linux-image-virtual` lacks `uio_pci_generic`. |
+| Huge pages | Frees and compacts memory, reserves `longhorn_v2_huge_pages` now through `sysctl` and at every boot through GRUB, then restarts RKE2 once so that the kubelet sees them. No reboot is needed. Every run checks that GRUB has the pages, so a run that stopped halfway still updates GRUB the next time. |
 
-If the kernel cannot provide the huge pages at runtime because memory is fragmented, the run stops. A reboot fixes that, because GRUB is already configured.
+If the kernel still cannot provide the huge pages at runtime, the run stops. Run it again, or reboot the node, GRUB is configured on the next run either way.
 
 The role does not touch the data disk. The V2 Data Engine needs a raw block device without a file system or partition table, which Longhorn then uses as a `block` disk. Do not mount it or add it to `/etc/fstab`. Enabling the engine and adding the disk are Longhorn settings, outside this role.
 
