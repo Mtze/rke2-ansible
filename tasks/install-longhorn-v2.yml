@@ -105,7 +105,8 @@
 # Checks grub.cfg rather than the drop-in, and updates it right away instead of in a handler:
 # the reservation below can fail, and a failed run would lose the handler for good.
 - name: Check that GRUB reserves the huge pages
-  ansible.builtin.command: "grep -qE 'hugepages={{ longhorn_v2_huge_pages }}([^0-9]|$)' /boot/grub/grub.cfg"
+  become: true
+  ansible.builtin.command: "grep -qE 'hugepagesz=2M hugepages={{ longhorn_v2_huge_pages }}([^0-9]|$)' /boot/grub/grub.cfg"
   register: rke2_grub_huge_pages
   changed_when: false
   failed_when: false
