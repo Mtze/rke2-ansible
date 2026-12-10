@@ -475,7 +475,7 @@ The role then does this on each of those nodes:
 |---|---|
 | Kernel check | Stops below kernel 6.7. Debian 11 and 12 ship older kernels and need a newer one first. |
 | CPU check | Stops on x86 without SSE4.2. |
-| Kernel modules | Loads `vfio_pci`, `uio_pci_generic` and `nvme-tcp` now and at every boot. A missing module stops the run. On Ubuntu with a `-generic` kernel it first installs `linux-modules-extra` for the running kernel and `linux-image-generic` for later kernels, because `linux-image-virtual` lacks `uio_pci_generic`. |
+| Kernel modules | Loads `vfio_pci`, `uio_pci_generic` and `nvme-tcp` now and at every boot. A missing module stops the run. On Ubuntu with a `-generic` kernel that lacks `uio_pci_generic`, as with `linux-image-virtual` before Ubuntu 25.10, it first installs `linux-modules-extra` for the running kernel and `linux-image-generic` for later kernels. |
 | Huge pages | Frees and compacts memory, reserves `longhorn_v2_huge_pages` now through `sysctl` and at every boot through GRUB, then restarts RKE2 once so that the kubelet sees them. No reboot is needed. Every run checks `grub.cfg` and updates GRUB before the runtime reservation, so a failed reservation never leaves GRUB behind. |
 
 If the kernel still cannot provide the huge pages at runtime, the run stops. GRUB is already updated by then, so a reboot gives the node its pages, or run the role again.
@@ -747,7 +747,7 @@ Read [Control plane protection](#control-plane-protection) before you use this o
 ### From v3.0.0
 
 **Nodes with the Longhorn V2 Data Engine get more preparation.**
-With `install_longhorn_v2_dependencies: true`, Ubuntu nodes with a `-generic` kernel install `linux-modules-extra` for the running kernel and `linux-image-generic`.
+With `install_longhorn_v2_dependencies: true`, Ubuntu nodes with a `-generic` kernel that lacks `uio_pci_generic` install `linux-modules-extra` for the running kernel and `linux-image-generic`.
 `linux-image-generic` can bring a newer kernel, which the node boots into at its next reboot.
 Nodes short of huge pages drop their caches and compact memory before the role reserves the pages.
 Nodes whose `grub.cfg` lacks the huge pages run `update-grub` on the next run.

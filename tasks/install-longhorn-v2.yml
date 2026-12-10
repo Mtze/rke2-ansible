@@ -18,7 +18,23 @@
     - install
     - longhorn
 
-# uio_pci_generic is in linux-modules-extra, which linux-image-virtual leaves out.
+# Ubuntu 25.10 and later ship every module in linux-modules, so this only finds
+# uio_pci_generic missing on older kernels that split off linux-modules-extra.
+- name: Check that the kernel ships uio_pci_generic
+  ansible.builtin.command: modinfo uio_pci_generic
+  register: rke2_uio_pci_generic
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - ansible_distribution == "Ubuntu"
+    - ansible_kernel is search('-generic$')
+  tags:
+    - install
+    - longhorn
+    - needs_real_host
+
+# linux-image-virtual leaves out linux-modules-extra.
 # linux-image-generic pulls the extra modules for the kernels that come later.
 - name: Install the extra kernel modules on Ubuntu
   become: true
@@ -30,6 +46,7 @@
   when:
     - ansible_distribution == "Ubuntu"
     - ansible_kernel is search('-generic$')
+    - rke2_uio_pci_generic.rc != 0
   tags:
     - install
     - longhorn
