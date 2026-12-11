@@ -18,6 +18,40 @@
     - install
     - longhorn
 
+# Ubuntu 25.10 and later ship every module in linux-modules, so this only finds
+# uio_pci_generic missing on older kernels that split off linux-modules-extra.
+- name: Check that the kernel ships uio_pci_generic
+  ansible.builtin.command: modinfo uio_pci_generic
+  register: rke2_uio_pci_generic
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - ansible_distribution == "Ubuntu"
+    - ansible_kernel is search('-generic$')
+  tags:
+    - install
+    - longhorn
+    - needs_real_host
+
+# linux-image-virtual leaves out linux-modules-extra.
+# linux-image-generic pulls the extra modules for the kernels that come later.
+- name: Install the extra kernel modules on Ubuntu
+  become: true
+  ansible.builtin.apt:
+    name:
+      - "linux-modules-extra-{{ ansible_kernel }}"
+      - linux-image-generic
+    state: present
+  when:
+    - ansible_distribution == "Ubuntu"
+    - ansible_kernel is search('-generic$')
+    - rke2_uio_pci_generic.rc != 0
+  tags:
+    - install
+    - longhorn
+    - needs_real_host
+
 - name: Load the kernel modules of the V2 Data Engine at boot
   become: true
   ansible.builtin.copy:
@@ -63,7 +97,30 @@
     owner: root
     group: root
     mode: '0644'
-  notify: Update GRUB
+  tags:
+    - install
+    - longhorn
+    - needs_real_host
+
+# Checks grub.cfg rather than the drop-in, and updates it right away instead of in a handler:
+# the reservation below can fail, and a failed run would lose the handler for good.
+- name: Check that GRUB reserves the huge pages
+  become: true
+  ansible.builtin.command: "grep -qE 'hugepagesz=2M hugepages={{ longhorn_v2_huge_pages }}([^0-9]|$)' /boot/grub/grub.cfg"
+  register: rke2_grub_huge_pages
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags:
+    - install
+    - longhorn
+    - needs_real_host
+
+- name: Update GRUB
+  become: true
+  ansible.builtin.command: update-grub
+  changed_when: true
+  when: rke2_grub_huge_pages.rc != 0
   tags:
     - install
     - longhorn
@@ -77,6 +134,17 @@
   tags:
     - install
     - longhorn
+
+# On a node that has run for a while, free memory is too fragmented for 2 MiB pages.
+- name: Free and compact memory for the huge pages
+  become: true
+  ansible.builtin.shell: sync && echo 3 > /proc/sys/vm/drop_caches && echo 1 > /proc/sys/vm/compact_memory
+  changed_when: false
+  when: rke2_huge_pages_before.stdout | int < longhorn_v2_huge_pages | int
+  tags:
+    - install
+    - longhorn
+    - needs_real_host
 
 # Takes effect without a reboot, the kubelet only has to learn about the new capacity.
 - name: Reserve huge pages now
